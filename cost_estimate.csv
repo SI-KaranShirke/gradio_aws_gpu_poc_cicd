@@ -1,0 +1,46 @@
+Service,Resource Type,Configuration,Monthly Hours,Hourly Rate (USD),Monthly Cost (USD),Notes
+EC2,t3.nano,Frontend Instance,744,0.0052,3.87,Always-on frontend server
+EBS,gp3,Frontend Root Volume (30GB),744,0.08,2.40,Storage for frontend instance
+EC2,g4dn.xlarge,GPU Instance,40,0.526,21.04,Estimated 40 hours/month usage
+EBS,gp3,GPU Root Volume (100GB),744,0.08,8.00,Storage for GPU instance (charged even when stopped)
+Elastic IP,Standard,Frontend EIP,744,0.005,3.72,Static IP for frontend
+ECR,Standard,Image Storage,1,0.10,0.10,Estimated 1GB of images
+API Gateway,HTTP API,Requests,10000,0.0000009,0.01,10K requests per month
+Lambda,Standard,GPU Control Function,1000,0.0000002,0.20,1K invocations per month
+Lambda,Standard,Idle Check Function,8640,0.0000002,1.73,Every 5 minutes for a month
+DynamoDB,On-Demand,GPU Access Table,1000,0.00000125,0.01,1K read/write requests
+CloudWatch,Logs,Log Storage,1,0.50,0.50,1GB of logs per month
+CloudWatch,Logs,Log Ingestion,1,0.50,0.50,1GB of log ingestion
+Data Transfer,Internet,Outbound Data,10,0.09,0.90,10GB outbound data transfer
+,,,,Total Monthly Cost,42.98,
+,,,,,,
+Configuration Variables,,,,,
+Frontend Instance Type,t3.nano,,,,,Can be changed to t3.micro (+$5/month)
+GPU Instance Type,g4dn.xlarge,,,,,Can be changed to g4dn.2xlarge (+$21/month)
+GPU Usage Hours,40,,,,,Varies based on actual usage
+Region,ap-south-1,,,,,Costs vary by region
+,,,,,,
+Cost Optimization Tips,,,,,
+1. Use Spot Instances,GPU Instance,,,,-50% to -70%,For non-critical workloads
+2. Reserved Instances,Frontend Instance,,,,-30% to -50%,For 1-3 year commitments
+3. Reduce GPU Usage,Optimize Workloads,,,,-Variable,Batch processing efficient usage
+4. Use Smaller Volumes,Reduce EBS Size,,,,-$2-6/month,If less storage needed
+5. Optimize Images,Smaller Docker Images,,,,-$0.05-0.20/month,Reduce ECR costs
+,,,,,,
+Monthly Cost by Usage Scenario,,,,,
+Light Usage (10 GPU hours),,,,,25.50,Minimal GPU usage
+Medium Usage (40 GPU hours),,,,,42.98,Moderate GPU usage
+Heavy Usage (100 GPU hours),,,,,74.58,High GPU usage
+Always-On GPU (744 hours),,,,,394.70,GPU never stops (not recommended)
+,,,,,,
+Annual Cost Estimates,,,,,
+Light Usage,,,,,306.00,
+Medium Usage,,,,,515.76,
+Heavy Usage,,,,,894.96,
+,,,,,,
+Additional Considerations,,,,,
+1. AWS Free Tier,Some services may qualify,,,,,New AWS accounts
+2. Data Transfer Costs,Vary by usage patterns,,,,,Monitor actual usage
+3. CloudWatch Costs,Scale with log volume,,,,,Can be optimized
+4. Backup Costs,EBS snapshots if implemented,,,,,Additional cost
+5. Monitoring Tools,Third-party monitoring,,,,,Optional additional cost

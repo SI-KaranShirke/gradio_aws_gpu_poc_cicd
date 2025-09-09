@@ -1,0 +1,99 @@
+name: Build and Push Docker Images
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+env:
+  AWS_REGION: ap-south-1
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Configure AWS credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        role-to-assume: ${{ secrets.AWS_CI_ROLE_ARN }}
+        aws-region: ${{ env.AWS_REGION }}
+
+    - name: Login to Amazon ECR
+      id: login-ecr
+      uses: aws-actions/amazon-ecr-login@v2
+
+    - name: Get commit SHA
+      id: vars
+      run: echo "sha_short=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
+
+    - name: Build and push frontend image
+      env:
+        ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        ECR_REPOSITORY: ${{ secrets.ECR_FRONTEND_REPO_NAME }}
+        IMAGE_TAG: ${{ steps.vars.outputs.sha_short }}
+      run: |
+        # Build frontend image
+        docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG -f app/frontend/Dockerfile.frontend app/frontend/
+        docker tag $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG $ECR_REGISTRY/$ECR_REPOSITORY:latest
+        
+        # Push images
+        docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+        docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
+        
+        echo "Frontend image pushed: $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+
+    - name: Build and push GPU image
+      env:
+        ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        ECR_REPOSITORY: ${{ secrets.ECR_GPU_REPO_NAME }}
+        IMAGE_TAG: ${{ steps.vars.outputs.sha_short }}
+      run: |
+        # Build GPU image
+        docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG -f app/gpu/Dockerfile.gpu app/gpu/
+        docker tag $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG $ECR_REGISTRY/$ECR_REPOSITORY:latest
+        
+        # Push images
+        docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+        docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
+        
+        echo "GPU image pushed: $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+
+    - name: Restart frontend container
+      if: github.ref == 'refs/heads/main'
+      env:
+        FRONTEND_INSTANCE_ID: ${{ secrets.FRONTEND_INSTANCE_ID }}
+      run: |
+        # Send SSM command to restart frontend container
+        aws ssm send-command \
+          --instance-ids $FRONTEND_INSTANCE_ID \
+          --document-name "AWS-RunShellScript" \
+          --parameters 'commands=["sudo systemctl restart gradio"]' \
+          --comment "Restart frontend container after image update"
+        
+        echo "Frontend container restart command sent"
+
+    - name: Create release
+      if: github.ref == 'refs/heads/main'
+      uses: actions/create-release@v1
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        tag_name: v${{ steps.vars.outputs.sha_short }}
+        release_name: Release v${{ steps.vars.outputs.sha_short }}
+        body: |
+          Automated release for commit ${{ steps.vars.outputs.sha_short }}
+          
+          Docker Images:
+          - Frontend: ${{ steps.login-ecr.outputs.registry }}/${{ secrets.ECR_FRONTEND_REPO_NAME }}:${{ steps.vars.outputs.sha_short }}
+          - GPU: ${{ steps.login-ecr.outputs.registry }}/${{ secrets.ECR_GPU_REPO_NAME }}:${{ steps.vars.outputs.sha_short }}
+        draft: false
+        prerelease: false
